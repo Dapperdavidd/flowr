@@ -1,0 +1,11 @@
+[package]
+name = "flowr"
+edition = "2024"
+
+[dependencies]
+# Sui framework is an implicit system dependency in this toolchain.
+
+[addresses]
+# "0x0" means "assign a real address at publish time".
+# After deploy, the published package ID is what callers use.
+flowr = "0x0"
