@@ -1,0 +1,84 @@
+// Flowr local index. Sui is the source of truth; these tables are a fast,
+// queryable cache of the events our contracts emit, so the frontend never
+// has to crawl the chain directly.
+//
+// Prisma 7: the connection URL lives in prisma.config.ts, not here. The
+// `prisma-client` generator emits a typed client to the output path below,
+// which we import directly (not from "@prisma/client").
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Checkpoints how far the poller has read, PER MODULE — Sui's queryEvents
+/// paginates per filter, so each of our three modules has its own cursor.
+/// A Sui event cursor is (txDigest, eventSeq); we persist it so a restart
+/// resumes instead of re-indexing from genesis.
+model Cursor {
+  module   String @id // "flowr_wallet" | "split_rule" | "escrow_vault"
+  txDigest String
+  eventSeq String
+}
+
+/// One per FlowrWallet (from WalletCreated).
+model Wallet {
+  id              String  @id // on-chain object ID
+  owner           String
+  splitRuleActive Boolean @default(false)
+  createdAtMs     BigInt?
+  txDigest        String
+
+  @@index([owner])
+}
+
+/// One per SplitRule (from RuleCreated).
+model Rule {
+  id             String @id // on-chain SplitRule object ID
+  walletId       String
+  owner          String
+  taxBps         Int
+  savingsBps     Int
+  liquidBps      Int
+  taxAddress     String
+  savingsAddress String
+  txDigest       String
+
+  @@index([owner])
+}
+
+/// One per SplitExecuted event — the payment history feed.
+model Payment {
+  id          Int    @id @default(autoincrement())
+  ruleId      String
+  walletId    String
+  payer       String
+  total       BigInt
+  taxAmt      BigInt
+  savingsAmt  BigInt
+  liquidAmt   BigInt
+  timestampMs BigInt
+  txDigest    String @unique
+
+  @@index([walletId])
+}
+
+/// One per EscrowVault, updated on EscrowLocked / EscrowReleased.
+model Escrow {
+  id           String  @id // on-chain vault object ID
+  payer        String
+  recipient    String
+  amount       BigInt
+  milestone    String
+  released     Boolean @default(false)
+  lockedAtMs   BigInt?
+  releasedAtMs BigInt?
+  txDigest     String
+
+  @@index([recipient])
+  @@index([payer])
+}
